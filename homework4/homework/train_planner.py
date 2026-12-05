@@ -27,10 +27,23 @@ def get_device():
     return torch.device("cpu")
 
 
-def masked_loss(preds, targets, mask):
+def masked_loss(preds, targets, mask, lateral_weight=1.0):
     loss = F.smooth_l1_loss(preds, targets, reduction="none")
+
+    # Coordinate 0: longitudinal
+    # Coordinate 1: lateral
+    weights = torch.tensor(
+        [1.0, lateral_weight],
+        device=preds.device,
+        dtype=preds.dtype,
+    )
+
+    loss = loss * weights
     loss = loss * mask.unsqueeze(-1).float()
-    return loss.sum() / (mask.sum() * 2).clamp(min=1)
+
+    return loss.sum() / (
+        mask.sum() * weights.sum()
+    ).clamp(min=1)
 
 
 def get_model_input(batch, model_name, device):
@@ -53,7 +66,8 @@ def train_epoch(model, loader, optimizer, model_name, device):
 
         optimizer.zero_grad()
         preds = model(**inputs)
-        loss = masked_loss(preds, targets, mask)
+        lateral_weight = 1.5 if model_name == "transformer_planner" else 1.0
+        loss = masked_loss(preds, targets, mask, lateral_weight)
 
         loss.backward()
         optimizer.step()

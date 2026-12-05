@@ -1,7 +1,6 @@
 import argparse
 import torch
 import torch.nn.functional as F
-
 from .models import (
     MLPPlanner,
     TransformerPlanner,
@@ -11,6 +10,9 @@ from .models import (
 from .datasets.road_dataset import load_data
 from .metrics import PlannerMetric
 
+"""
+    This file includes AI generated code
+"""
 
 MODEL_FACTORY = {
     "mlp_planner": MLPPlanner,

@@ -66,7 +66,7 @@ def train_epoch(model, loader, optimizer, model_name, device):
 
         optimizer.zero_grad()
         preds = model(**inputs)
-        lateral_weight = 1.5 if model_name == "transformer_planner" else 1.0
+        lateral_weight = 1.15 if model_name == "transformer_planner" else 1.0
         loss = masked_loss(preds, targets, mask, lateral_weight)
 
         loss.backward()

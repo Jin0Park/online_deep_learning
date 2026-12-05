@@ -58,8 +58,42 @@ class TransformerPlanner(nn.Module):
 
         self.n_track = n_track
         self.n_waypoints = n_waypoints
+        self.d_model = d_model
 
+        # Encode each track point into a feature vector
+        self.input_projection = nn.Linear(2, d_model)
+
+        # Learned embeddings for waypoint queries
         self.query_embed = nn.Embedding(n_waypoints, d_model)
+
+        # Transformer encoder
+        encoder_layer = nn.TransformerEncoderLayer(
+            d_model=d_model,
+            nhead=4,
+            dim_feedforward=128,
+            dropout=0.1,
+            batch_first=True,
+            activation="gelu",
+        )
+        self.encoder = nn.TransformerEncoder(
+            encoder_layer,
+            num_layers=2,
+        )
+
+        # Cross-attention between waypoint queries and track features
+        self.cross_attention = nn.MultiheadAttention(
+            embed_dim=d_model,
+            num_heads=4,
+            batch_first=True,
+        )
+
+        self.norm = nn.LayerNorm(d_model)
+
+        self.output_head = nn.Sequential(
+            nn.Linear(d_model, 64),
+            nn.GELU(),
+            nn.Linear(64, 2),
+        )
 
     def forward(
         self,
@@ -67,20 +101,30 @@ class TransformerPlanner(nn.Module):
         track_right: torch.Tensor,
         **kwargs,
     ) -> torch.Tensor:
-        """
-        Predicts waypoints from the left and right boundaries of the track.
 
-        During test time, your model will be called with
-        model(track_left=..., track_right=...), so keep the function signature as is.
+        # (B, 20, 2)
+        tracks = torch.cat([track_left, track_right], dim=1)
 
-        Args:
-            track_left (torch.Tensor): shape (b, n_track, 2)
-            track_right (torch.Tensor): shape (b, n_track, 2)
+        # (B, 20, d_model)
+        features = self.input_projection(tracks)
+        features = self.encoder(features)
 
-        Returns:
-            torch.Tensor: future waypoints with shape (b, n_waypoints, 2)
-        """
-        raise NotImplementedError
+        batch_size = tracks.shape[0]
+
+        # (B, n_waypoints, d_model)
+        queries = self.query_embed.weight.unsqueeze(0).expand(
+            batch_size, -1, -1
+        )
+
+        attended, _ = self.cross_attention(
+            query=queries,
+            key=features,
+            value=features,
+        )
+
+        output = self.norm(queries + attended)
+
+        return self.output_head(output)
 
 
 class CNNPlanner(torch.nn.Module):
